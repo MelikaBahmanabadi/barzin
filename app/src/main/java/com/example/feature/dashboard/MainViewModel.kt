@@ -3,9 +3,9 @@ package com.example.feature.dashboard
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.data.BarzinCoreDataSource
+import com.example.core.data.BarzinPlanNutritionDataSource
 import com.example.core.data.NetworkMonitor
-import com.example.core.data.OpenGymPlanAndNutritionRepository
-import com.example.core.data.OpenGymRepository
 import com.example.core.model.ActiveSetEntry
 import com.example.core.model.ActiveWorkoutDraft
 import com.example.core.model.ExerciseCatalogItem
@@ -46,14 +46,19 @@ sealed interface UiState<out T> {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
-    private val repository: OpenGymRepository,
+    private val repository: BarzinCoreDataSource,
     networkMonitor: NetworkMonitor,
     val currentUserId: String,
-    planRepository: OpenGymPlanAndNutritionRepository = OpenGymPlanAndNutritionRepository(repository.firestoreDb)
+    planRepository: BarzinPlanNutritionDataSource,
+    val isLocalOfflineMode: Boolean = false
 ) : ViewModel() {
 
-    val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
+    val isOnline: StateFlow<Boolean> = if (isLocalOfflineMode) {
+        MutableStateFlow(false).asStateFlow()
+    } else {
+        networkMonitor.isOnline
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
+    }
 
     private fun <T> Flow<T>.asUiState(label: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }

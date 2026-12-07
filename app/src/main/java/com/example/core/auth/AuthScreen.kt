@@ -31,12 +31,17 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.OfflineBolt
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,17 +63,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LanguageMenuButton
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.LocalExtendedStrings
 import com.example.core.model.UserRole
+import kotlinx.coroutines.launch
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SlateCard
 
 data class PendingRegistration(
+    val displayName: String,
+    val role: UserRole,
+    val gymName: String,
+    val specialty: String,
+    val coachCode: String
+)
+
+data class OfflineAccountCreateRequest(
+    val username: String,
+    val password: String,
     val displayName: String,
     val role: UserRole,
     val gymName: String,
@@ -85,9 +104,12 @@ fun AuthScreen(
     currentLanguage: AppLanguage,
     onLanguageSelected: (AppLanguage) -> Unit,
     onPrepareRegistration: (PendingRegistration?) -> Unit,
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onOfflineSignIn: suspend (username: String, password: String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
+    onOfflineRegister: suspend (OfflineAccountCreateRequest) -> Result<Unit> = { Result.success(Unit) }
 ) {
     val s = LocalAppStrings.current
+    val ext = LocalExtendedStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
@@ -95,7 +117,15 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    // Offline SQLite login fields
+    var offlineLoginUser by remember { mutableStateOf("") }
+    var offlineLoginPass by remember { mutableStateOf("") }
+    var showLoginPass by remember { mutableStateOf(false) }
+
     // Register form fields
+    var regUsername by remember { mutableStateOf("") }
+    var regPassword by remember { mutableStateOf("") }
+    var showRegPass by remember { mutableStateOf(false) }
     var regName by remember { mutableStateOf("") }
     var regRole by remember { mutableStateOf(UserRole.STUDENT) }
     var regGymName by remember { mutableStateOf("Barzin Studio") }
@@ -243,7 +273,67 @@ fun AuthScreen(
                 label = "auth_mode_content"
             ) { mode ->
                 if (mode == AuthMode.LOGIN) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(
+                            color = SlateCard,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Storage,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = ext.offlineAccountCardTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = offlineLoginUser,
+                                    onValueChange = { offlineLoginUser = it.take(40) },
+                                    label = { Text(ext.offlineUsernameLabel) },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("offline_login_username_input"),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                OutlinedTextField(
+                                    value = offlineLoginPass,
+                                    onValueChange = { offlineLoginPass = it.take(64) },
+                                    label = { Text(ext.offlinePasswordLabel) },
+                                    singleLine = true,
+                                    visualTransformation = if (showLoginPass) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        IconButton(onClick = { showLoginPass = !showLoginPass }) {
+                                            Icon(
+                                                imageVector = if (showLoginPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                                contentDescription = null
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("offline_login_password_input"),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                            }
+                        }
+
                         AuthFeatureRow(
                             icon = Icons.Filled.CloudSync,
                             tint = MaterialTheme.colorScheme.primary,
@@ -270,6 +360,36 @@ fun AuthScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("register_name_input"),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        OutlinedTextField(
+                            value = regUsername,
+                            onValueChange = { regUsername = it.take(40) },
+                            label = { Text(ext.offlineUsernameLabel) },
+                            placeholder = { Text("athlete_01") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("register_username_input"),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        OutlinedTextField(
+                            value = regPassword,
+                            onValueChange = { regPassword = it.take(64) },
+                            label = { Text(ext.offlinePasswordLabel) },
+                            singleLine = true,
+                            visualTransformation = if (showRegPass) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showRegPass = !showRegPass }) {
+                                    Icon(
+                                        imageVector = if (showRegPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = null
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("register_password_input"),
                             shape = RoundedCornerShape(14.dp)
                         )
 
@@ -350,7 +470,57 @@ fun AuthScreen(
                 }
             }
 
-            // Primary Auth CTA (Login or Register with Google)
+            // Primary Offline SQLite Action (Sign In Offline OR Create Offline Account)
+            val isOfflineRegisterReady = regName.isNotBlank() && regUsername.trim().length >= 3 && regPassword.length >= 6
+            val isOfflineLoginReady = offlineLoginUser.trim().length >= 3 && offlineLoginPass.isNotBlank()
+            OutlinedButton(
+                onClick = {
+                    errorMessage = null
+                    isLoading = true
+                    scope.launch {
+                        val res = if (authMode == AuthMode.LOGIN) {
+                            onOfflineSignIn(offlineLoginUser, offlineLoginPass)
+                        } else {
+                            onOfflineRegister(
+                                OfflineAccountCreateRequest(
+                                    username = regUsername,
+                                    password = regPassword,
+                                    displayName = regName,
+                                    role = regRole,
+                                    gymName = regGymName,
+                                    specialty = regSpecialty,
+                                    coachCode = regCoachCode
+                                )
+                            )
+                        }
+                        isLoading = false
+                        res.onFailure { err ->
+                            errorMessage = err.message ?: "Offline authentication failed"
+                        }
+                    }
+                },
+                enabled = !isLoading && if (authMode == AuthMode.LOGIN) isOfflineLoginReady else isOfflineRegisterReady,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag(if (authMode == AuthMode.LOGIN) "offline_sign_in_button" else "create_offline_account_button"),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Storage,
+                    contentDescription = if (authMode == AuthMode.LOGIN) ext.offlineSignInButton else ext.offlineCreateAccountButton,
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = if (authMode == AuthMode.LOGIN) ext.offlineSignInButton else ext.offlineCreateAccountButton,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+
+            // Secondary Cloud CTA (Login or Register with Google for Cloud Sync)
             val isRegisterReady = authMode == AuthMode.LOGIN || regName.isNotBlank()
             Button(
                 onClick = {
@@ -391,7 +561,7 @@ fun AuthScreen(
                 enabled = !isLoading && isRegisterReady,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(54.dp)
                     .testTag(if (authMode == AuthMode.LOGIN) "google_sign_in_button" else "google_register_button"),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -428,6 +598,12 @@ fun AuthScreen(
                     )
                 }
             }
+
+            Text(
+                text = ext.offlineModeSubtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

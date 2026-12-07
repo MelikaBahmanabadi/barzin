@@ -1,8 +1,8 @@
 package com.example.feature.dashboard
 
 import android.util.Log
+import com.example.core.data.BarzinPlanNutritionDataSource
 import com.example.core.data.FoodAndRecipeCatalog
-import com.example.core.data.OpenGymPlanAndNutritionRepository
 import com.example.core.domain.AssessmentComparison
 import com.example.core.domain.AssessmentEngine
 import com.example.core.domain.CalorieTargetSummary
@@ -57,7 +57,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlanAndNutritionStateHolder(
-    private val planRepository: OpenGymPlanAndNutritionRepository,
+    private val planRepository: BarzinPlanNutritionDataSource,
     private val scope: CoroutineScope,
     private val currentUserId: String,
     private val profileState: StateFlow<UiState<UserProfile?>>,

@@ -1,0 +1,19 @@
+{
+  "name": "Barzin — Offline Training & Nutrition",
+  "short_name": "Barzin",
+  "description": "Offline-first personalized training, physical assessments, and Iranian & international nutrition planner.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0F141A",
+  "theme_color": "#0F141A",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -84,7 +84,13 @@ import com.example.core.auth.attemptAutoSignIn
 import com.example.core.auth.authStateFlow
 import com.example.core.auth.signOut
 import com.example.core.data.NetworkMonitor
+import com.example.core.data.OfflineToCloudSyncer
+import com.example.core.data.OpenGymPlanAndNutritionRepository
 import com.example.core.data.OpenGymRepository
+import com.example.core.data.SqliteBarzinDataSource
+import com.example.core.data.local.BarzinLocalDatabase
+import com.example.core.data.local.OfflineAccountAuthRepository
+import com.example.core.data.local.OfflineSessionStore
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LanguageMenuButton
 import com.example.core.i18n.LanguagePreferences
@@ -139,7 +145,13 @@ fun OpenGymRoot(auth: FirebaseAuth = Firebase.auth) {
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     val languagePrefs = remember { LanguagePreferences(context.applicationContext) }
+    val localDb = remember { BarzinLocalDatabase.getInstance(context.applicationContext) }
+    val offlineSessionStore = remember { OfflineSessionStore(context.applicationContext) }
+    val offlineAuthRepo = remember(localDb, offlineSessionStore) {
+        OfflineAccountAuthRepository(localDb, offlineSessionStore)
+    }
     val selectedLanguage by languagePrefs.preferredLanguage.collectAsStateWithLifecycle(initialValue = AppLanguage.ENGLISH)
+    val activeOfflineUid by offlineAuthRepo.activeOfflineUid.collectAsStateWithLifecycle(initialValue = null)
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
     LaunchedEffect(Unit) {
@@ -168,25 +180,67 @@ fun OpenGymRoot(auth: FirebaseAuth = Firebase.auth) {
             LocalLayoutDirection provides layoutDirection
         ) {
             val user = currentUser
-            if (user == null) {
-                AuthScreen(
-                    currentLanguage = selectedLanguage,
-                    onLanguageSelected = { lang -> scope.launch { languagePrefs.setLanguage(lang) } },
-                    onPrepareRegistration = { draft -> pendingRegistration = draft },
-                    onAuthSuccess = {}
-                )
-            } else {
-                key(user.uid) {
-                    AuthenticatedShell(
-                        currentUserId = user.uid,
-                        initialDisplayName = user.displayName ?: "Barzin Athlete",
-                        pendingRegistration = pendingRegistration,
-                        onClearPendingRegistration = { pendingRegistration = null },
-                        selectedLanguage = selectedLanguage,
+            when {
+                user != null -> {
+                    key("cloud_${user.uid}") {
+                        AuthenticatedShell(
+                            currentUserId = user.uid,
+                            initialDisplayName = user.displayName ?: "Barzin Athlete",
+                            pendingRegistration = pendingRegistration,
+                            onClearPendingRegistration = { pendingRegistration = null },
+                            selectedLanguage = selectedLanguage,
+                            onLanguageSelected = { lang -> scope.launch { languagePrefs.setLanguage(lang) } },
+                            isLocalOfflineMode = false,
+                            localDb = localDb,
+                            onSignOut = {
+                                pendingRegistration = null
+                                scope.launch { offlineAuthRepo.signOutOfflineAccount() }
+                                signOut(credentialManager = credentialManager, scope = scope)
+                            }
+                        )
+                    }
+                }
+
+                activeOfflineUid != null -> {
+                    val offlineUid = activeOfflineUid!!
+                    key("sqlite_$offlineUid") {
+                        AuthenticatedShell(
+                            currentUserId = offlineUid,
+                            initialDisplayName = "Barzin Athlete",
+                            pendingRegistration = null,
+                            onClearPendingRegistration = {},
+                            selectedLanguage = selectedLanguage,
+                            onLanguageSelected = { lang -> scope.launch { languagePrefs.setLanguage(lang) } },
+                            isLocalOfflineMode = true,
+                            localDb = localDb,
+                            onSignOut = {
+                                pendingRegistration = null
+                                scope.launch { offlineAuthRepo.signOutOfflineAccount() }
+                            }
+                        )
+                    }
+                }
+
+                else -> {
+                    AuthScreen(
+                        currentLanguage = selectedLanguage,
                         onLanguageSelected = { lang -> scope.launch { languagePrefs.setLanguage(lang) } },
-                        onSignOut = {
-                            pendingRegistration = null
-                            signOut(credentialManager = credentialManager, scope = scope)
+                        onPrepareRegistration = { draft -> pendingRegistration = draft },
+                        onAuthSuccess = {},
+                        onOfflineSignIn = { username, password ->
+                            offlineAuthRepo.signInOfflineAccount(username, password).map { Unit }
+                        },
+                        onOfflineRegister = { req ->
+                            offlineAuthRepo.createOfflineAccount(
+                                username = req.username,
+                                password = req.password,
+                                displayName = req.displayName,
+                                role = req.role,
+                                preferredLanguage = selectedLanguage.code,
+                                gymName = req.gymName,
+                                specialty = req.specialty,
+                                coachCodeInput = req.coachCode
+                            ).map { Unit }
                         }
                     )
                 }
@@ -203,23 +257,39 @@ private fun AuthenticatedShell(
     onClearPendingRegistration: () -> Unit,
     selectedLanguage: AppLanguage,
     onLanguageSelected: (AppLanguage) -> Unit,
+    isLocalOfflineMode: Boolean,
+    localDb: BarzinLocalDatabase,
     onSignOut: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    val ext = LocalExtendedStrings.current
     val viewModel: MainViewModel = viewModel(
-        key = currentUserId,
+        key = if (isLocalOfflineMode) "sqlite_$currentUserId" else "cloud_$currentUserId",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
-                MainViewModel(
-                    repository = OpenGymRepository(db),
-                    networkMonitor = NetworkMonitor(app),
-                    currentUserId = currentUserId
-                )
+                if (isLocalOfflineMode) {
+                    val sqliteRepo = SqliteBarzinDataSource(localDb, currentUserId)
+                    MainViewModel(
+                        repository = sqliteRepo,
+                        networkMonitor = NetworkMonitor(app),
+                        currentUserId = currentUserId,
+                        planRepository = sqliteRepo,
+                        isLocalOfflineMode = true
+                    )
+                } else {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    val db = FirebaseFirestore.getInstance(databaseId)
+                    MainViewModel(
+                        repository = OpenGymRepository(db),
+                        networkMonitor = NetworkMonitor(app),
+                        currentUserId = currentUserId,
+                        planRepository = OpenGymPlanAndNutritionRepository(db),
+                        isLocalOfflineMode = false
+                    )
+                }
             }
         }
     )
@@ -236,6 +306,21 @@ private fun AuthenticatedShell(
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    LaunchedEffect(isLocalOfflineMode, isOnline, profileState) {
+        val state = profileState
+        if (!isLocalOfflineMode && isOnline && state is UiState.Success && state.data != null) {
+            val databaseId = context.getString(R.string.firestore_database_id)
+            val db = FirebaseFirestore.getInstance(databaseId)
+            OfflineToCloudSyncer.syncPendingFromSqliteIfNeeded(
+                db = localDb,
+                cloudCore = OpenGymRepository(db),
+                cloudPlan = OpenGymPlanAndNutritionRepository(db),
+                targetUid = currentUserId
+            )
+        }
+    }
 
     LaunchedEffect(selectedLanguage) {
         viewModel.syncLanguagePreference(selectedLanguage.code)
@@ -486,7 +571,7 @@ private fun MainWorkspaceScaffold(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = if (isOnline) s.statusSynced else s.statusOffline,
+                                    text = if (isOnline) s.statusSynced else if (viewModel.isLocalOfflineMode) ext.localOfflineBadge else s.statusOffline,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isOnline) EmeraldSync else AmberGold,
                                     maxLines = 1
@@ -587,7 +672,7 @@ private fun MainWorkspaceScaffold(
                                 .border(1.dp, AmberGold.copy(alpha = 0.4f))
                         ) {
                             Text(
-                                text = s.offlineSavedBanner,
+                                text = if (viewModel.isLocalOfflineMode) ext.connectGoogleHint else s.offlineSavedBanner,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AmberGold,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)

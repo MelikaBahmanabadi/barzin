@@ -61,7 +61,16 @@ data class ExtendedStrings(
     val addToMealButton: String,
     val domainRulesGovernanceTitle: String,
     val devFixturePreviewSwitch: String,
-    val yoyoNotSelectableHint: String
+    val yoyoNotSelectableHint: String,
+    val continueOfflineButton: String,
+    val offlineModeSubtitle: String,
+    val localOfflineBadge: String,
+    val connectGoogleHint: String,
+    val offlineAccountCardTitle: String,
+    val offlineUsernameLabel: String,
+    val offlinePasswordLabel: String,
+    val offlineSignInButton: String,
+    val offlineCreateAccountButton: String
 ) {
     fun goalLabel(goal: PrimaryGoal, lang: AppLanguage): String = when (lang) {
         AppLanguage.PERSIAN -> when (goal) {
@@ -198,7 +207,16 @@ fun extendedStringsFor(language: AppLanguage): ExtendedStrings = when (language)
         addToMealButton = "Add to Meal",
         domainRulesGovernanceTitle = "Domain Rules & Clinical Review Status",
         devFixturePreviewSwitch = "Dev Fixture Rule Preview (Testing Only)",
-        yoyoNotSelectableHint = "Yo-Yo weight cycling is never selectable as an eating plan."
+        yoyoNotSelectableHint = "Yo-Yo weight cycling is never selectable as an eating plan.",
+        continueOfflineButton = "Use Offline (No Internet)",
+        offlineModeSubtitle = "Save workouts, plans, assessments & nutrition on this device",
+        localOfflineBadge = "LOCAL",
+        connectGoogleHint = "Saved locally on this device — works without internet.",
+        offlineAccountCardTitle = "Offline Device Account",
+        offlineUsernameLabel = "Offline Username",
+        offlinePasswordLabel = "Password (min 6 chars)",
+        offlineSignInButton = "Sign In Offline",
+        offlineCreateAccountButton = "Create Offline Account"
     )
 
     AppLanguage.PERSIAN -> ExtendedStrings(
@@ -256,7 +274,16 @@ fun extendedStringsFor(language: AppLanguage): ExtendedStrings = when (language)
         addToMealButton = "افزودن به وعده",
         domainRulesGovernanceTitle = "وضعیت بازبینی علمی و قوانین تخصصی",
         devFixturePreviewSwitch = "پیش‌نمایش قوانین آزمایشی (فقط تست)",
-        yoyoNotSelectableHint = "الگوی یویویی هرگز به عنوان برنامه غذایی قابل انتخاب نیست."
+        yoyoNotSelectableHint = "الگوی یویویی هرگز به عنوان برنامه غذایی قابل انتخاب نیست.",
+        continueOfflineButton = "استفاده آفلاین (بدون اینترنت)",
+        offlineModeSubtitle = "ذخیره تمرین‌ها، برنامه، ارزیابی‌ها و تغذیه روی همین دستگاه",
+        localOfflineBadge = "محلی",
+        connectGoogleHint = "اطلاعات شما به‌صورت آفلاین روی همین دستگاه ذخیره می‌شود — بدون نیاز به اینترنت.",
+        offlineAccountCardTitle = "حساب کاربری آفلاین دستگاه",
+        offlineUsernameLabel = "نام کاربری آفلاین",
+        offlinePasswordLabel = "رمز عبور (حداقل ۶ کاراکتر)",
+        offlineSignInButton = "ورود آفلاین",
+        offlineCreateAccountButton = "ساخت حساب آفلاین"
     )
 
     AppLanguage.ARABIC -> ExtendedStrings(
@@ -314,7 +341,16 @@ fun extendedStringsFor(language: AppLanguage): ExtendedStrings = when (language)
         addToMealButton = "إضافة للوجبة",
         domainRulesGovernanceTitle = "حالة المراجعة السريرية والقواعد",
         devFixturePreviewSwitch = "معاينة القواعد الاختبارية (للاختبار فقط)",
-        yoyoNotSelectableHint = "حمية اليويو غير متاحة للاختيار كخطة غذائية أبداً."
+        yoyoNotSelectableHint = "حمية اليويو غير متاحة للاختيار كخطة غذائية أبداً.",
+        continueOfflineButton = "استخدام دون إنترنت (أوفلاين)",
+        offlineModeSubtitle = "حفظ التمارين والخطط والتقييمات والتغذية على هذا الجهاز",
+        localOfflineBadge = "محلي",
+        connectGoogleHint = "محفوظ محلياً على هذا الجهاز — يعمل دون إنترنت.",
+        offlineAccountCardTitle = "حساب محلي دون إنترنت",
+        offlineUsernameLabel = "اسم المستخدم المحلي",
+        offlinePasswordLabel = "كلمة المرور (6 أحرف على الأقل)",
+        offlineSignInButton = "تسجيل الدخول دون إنترنت",
+        offlineCreateAccountButton = "إنشاء حساب دون إنترنت"
     )
 
     AppLanguage.GERMAN -> ExtendedStrings(
@@ -372,6 +408,15 @@ fun extendedStringsFor(language: AppLanguage): ExtendedStrings = when (language)
         addToMealButton = "Zur Mahlzeit hinzufügen",
         domainRulesGovernanceTitle = "Regelwerk & Klinischer Prüfstatus",
         devFixturePreviewSwitch = "Test-Fixture-Regeln aktivieren (Nur Test)",
-        yoyoNotSelectableHint = "Jo-Jo-Diäten sind niemals als Ernährungsplan wählbar."
+        yoyoNotSelectableHint = "Jo-Jo-Diäten sind niemals als Ernährungsplan wählbar.",
+        continueOfflineButton = "Offline nutzen (Ohne Internet)",
+        offlineModeSubtitle = "Workouts, Pläne, Tests & Ernährung lokal auf dem Gerät speichern",
+        localOfflineBadge = "LOKAL",
+        connectGoogleHint = "Lokal auf diesem Gerät gespeichert — funktioniert ohne Internet.",
+        offlineAccountCardTitle = "Lokales Offline-Konto",
+        offlineUsernameLabel = "Offline-Benutzername",
+        offlinePasswordLabel = "Passwort (min. 6 Zeichen)",
+        offlineSignInButton = "Offline anmelden",
+        offlineCreateAccountButton = "Offline-Konto erstellen"
     )
 }

@@ -17,6 +17,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -31,7 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class OpenGymPlanAndNutritionRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : BarzinPlanNutritionDataSource {
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("User must be signed in before accessing OpenGym plan/nutrition data.")
@@ -50,7 +51,7 @@ class OpenGymPlanAndNutritionRepository(
             throw error
         }
 
-    fun observePersonalization(userId: String): Flow<UserPersonalizationProfile?> = flow {
+    override fun observePersonalization(userId: String): Flow<UserPersonalizationProfile?> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Session mismatch" }
         val path = "user_personalization/$uid"
@@ -66,12 +67,13 @@ class OpenGymPlanAndNutritionRepository(
         )
     }
 
-    suspend fun savePersonalization(profile: UserPersonalizationProfile): Result<Unit> {
+    override suspend fun savePersonalization(profile: UserPersonalizationProfile): Result<Unit> {
         val docPath = "user_personalization/${profile.userId}"
         return try {
             requireUserId()
             val docRef = db.collection("user_personalization").document(profile.userId)
-            val exists = runCatching { withTimeoutOrNull(1500L) { docRef.get().await().exists() } }.getOrNull() == true
+            val cachedExists = runCatching { docRef.get(Source.CACHE).await().exists() }.getOrNull()
+            val exists = cachedExists ?: (runCatching { withTimeoutOrNull(800L) { docRef.get().await().exists() } }.getOrNull() == true)
 
             val mutableFields = mutableMapOf<String, Any>(
                 "primaryGoal" to profile.primaryGoal,
@@ -114,7 +116,7 @@ class OpenGymPlanAndNutritionRepository(
         }
     }
 
-    fun observeAssessments(userId: String, isCoach: Boolean): Flow<List<AssessmentRecord>> = flow {
+    override fun observeAssessments(userId: String, isCoach: Boolean): Flow<List<AssessmentRecord>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Cross-user query blocked" }
         val path = "assessments"
@@ -142,7 +144,7 @@ class OpenGymPlanAndNutritionRepository(
         }
     }
 
-    suspend fun logAssessment(record: AssessmentRecord): Result<Unit> {
+    override suspend fun logAssessment(record: AssessmentRecord): Result<Unit> {
         var docPath = "assessments"
         return try {
             val uid = requireUserId()
@@ -180,7 +182,7 @@ class OpenGymPlanAndNutritionRepository(
         }
     }
 
-    fun observeWeeklyPlan(userId: String): Flow<WeeklyTrainingPlan?> = flow {
+    override fun observeWeeklyPlan(userId: String): Flow<WeeklyTrainingPlan?> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val path = "weekly_plans/$uid"
@@ -196,12 +198,13 @@ class OpenGymPlanAndNutritionRepository(
         )
     }
 
-    suspend fun saveWeeklyPlan(plan: WeeklyTrainingPlan): Result<Unit> {
+    override suspend fun saveWeeklyPlan(plan: WeeklyTrainingPlan): Result<Unit> {
         val docPath = "weekly_plans/${plan.userId}"
         return try {
             requireUserId()
             val docRef = db.collection("weekly_plans").document(plan.userId)
-            val exists = runCatching { withTimeoutOrNull(1500L) { docRef.get().await().exists() } }.getOrNull() == true
+            val cachedExists = runCatching { docRef.get(Source.CACHE).await().exists() }.getOrNull()
+            val exists = cachedExists ?: (runCatching { withTimeoutOrNull(800L) { docRef.get().await().exists() } }.getOrNull() == true)
 
             val fields = mutableMapOf<String, Any>(
                 "title" to plan.title.trim().take(100).ifBlank { "Weekly Plan" },
@@ -235,7 +238,7 @@ class OpenGymPlanAndNutritionRepository(
         }
     }
 
-    fun observeNutritionConfig(userId: String): Flow<UserNutritionConfig?> = flow {
+    override fun observeNutritionConfig(userId: String): Flow<UserNutritionConfig?> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val path = "nutrition_configs/$uid"
@@ -251,12 +254,13 @@ class OpenGymPlanAndNutritionRepository(
         )
     }
 
-    suspend fun saveNutritionConfig(config: UserNutritionConfig): Result<Unit> {
+    override suspend fun saveNutritionConfig(config: UserNutritionConfig): Result<Unit> {
         val docPath = "nutrition_configs/${config.userId}"
         return try {
             requireUserId()
             val docRef = db.collection("nutrition_configs").document(config.userId)
-            val exists = runCatching { withTimeoutOrNull(1500L) { docRef.get().await().exists() } }.getOrNull() == true
+            val cachedExists = runCatching { docRef.get(Source.CACHE).await().exists() }.getOrNull()
+            val exists = cachedExists ?: (runCatching { withTimeoutOrNull(800L) { docRef.get().await().exists() } }.getOrNull() == true)
 
             val fields = mutableMapOf<String, Any>(
                 "adjustmentMode" to config.adjustmentMode,
@@ -301,7 +305,7 @@ class OpenGymPlanAndNutritionRepository(
         }
     }
 
-    fun observeMealLogs(userId: String): Flow<List<MealLogEntry>> = flow {
+    override fun observeMealLogs(userId: String): Flow<List<MealLogEntry>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val path = "meal_logs"
@@ -317,7 +321,7 @@ class OpenGymPlanAndNutritionRepository(
         )
     }
 
-    suspend fun logMealEntry(entry: MealLogEntry): Result<Unit> {
+    override suspend fun logMealEntry(entry: MealLogEntry): Result<Unit> {
         var docPath = "meal_logs"
         return try {
             val uid = requireUserId()
@@ -356,7 +360,7 @@ class OpenGymPlanAndNutritionRepository(
         }
     }
 
-    suspend fun updateMealPortion(
+    override suspend fun updateMealPortion(
         mealId: String,
         mealSlot: MealSlot,
         quantityGrams: Double,
@@ -390,7 +394,7 @@ class OpenGymPlanAndNutritionRepository(
         }
     }
 
-    suspend fun deleteMealEntry(mealId: String): Result<Unit> {
+    override suspend fun deleteMealEntry(mealId: String): Result<Unit> {
         val docPath = "meal_logs/$mealId"
         return try {
             requireUserId()
@@ -406,7 +410,7 @@ class OpenGymPlanAndNutritionRepository(
         }
     }
 
-    fun observeCustomFoods(userId: String): Flow<List<CustomFoodRecord>> = flow {
+    override fun observeCustomFoods(userId: String): Flow<List<CustomFoodRecord>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val path = "custom_foods"
@@ -422,7 +426,7 @@ class OpenGymPlanAndNutritionRepository(
         )
     }
 
-    suspend fun addCustomFood(
+    override suspend fun addCustomFood(
         userId: String,
         coachId: String?,
         nameEn: String,

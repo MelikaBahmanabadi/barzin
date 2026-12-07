@@ -8,7 +8,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.domain.DomainRuleRegistry
 import com.example.core.domain.NutritionCalculator
@@ -130,5 +132,60 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("dev_fixture_rules_switch").performClick()
         composeRule.waitForIdle()
         assertTrue(toggledDev)
+    }
+
+    @Test
+    fun `auth screen creates offline SQLite account without requiring internet`() {
+        var createdUsername: String? = null
+        composeRule.setContent {
+            OpenGymTheme(darkTheme = true) {
+                CompositionLocalProvider(
+                    LocalAppStrings provides stringsFor(AppLanguage.ENGLISH),
+                    LocalExtendedStrings provides extendedStringsFor(AppLanguage.ENGLISH)
+                ) {
+                    com.example.core.auth.AuthScreen(
+                        currentLanguage = AppLanguage.ENGLISH,
+                        onLanguageSelected = {},
+                        onPrepareRegistration = {},
+                        onAuthSuccess = {},
+                        onOfflineSignIn = { _, _ -> Result.success(Unit) },
+                        onOfflineRegister = { req ->
+                            createdUsername = req.username
+                            Result.success(Unit)
+                        }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("auth_mode_register_tab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("register_name_input").performScrollTo().performTextInput("Melika")
+        composeRule.onNodeWithTag("register_username_input").performScrollTo().performTextInput("melika_local")
+        composeRule.onNodeWithTag("register_password_input").performScrollTo().performTextInput("StrongPass99")
+        composeRule.onNodeWithTag("create_offline_account_button")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("melika_local", createdUsername)
+    }
+
+    @Test
+    fun `persian rtl typography uses multi-weight Vazirmatn with zero letter spacing`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val regularTypeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.vazirmatn_regular)
+        val boldTypeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.vazirmatn_bold)
+        assertTrue(regularTypeface != null && boldTypeface != null)
+
+        val rtlType = com.example.ui.theme.buildOpenGymTypography(isRtlScript = true)
+        assertEquals(com.example.ui.theme.VazirmatnFamily, rtlType.displaySmall.fontFamily)
+        assertEquals(com.example.ui.theme.VazirmatnFamily, rtlType.headlineMedium.fontFamily)
+        assertEquals(com.example.ui.theme.VazirmatnFamily, rtlType.bodyLarge.fontFamily)
+        assertEquals(com.example.ui.theme.VazirmatnFamily, rtlType.bodySmall.fontFamily)
+        assertEquals(androidx.compose.ui.text.font.FontWeight.ExtraBold, rtlType.displaySmall.fontWeight)
+        assertEquals(androidx.compose.ui.text.font.FontWeight.Bold, rtlType.headlineMedium.fontWeight)
+        assertEquals(androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp), rtlType.displaySmall.letterSpacing)
+        assertEquals(androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp), rtlType.bodyMedium.letterSpacing)
     }
 }

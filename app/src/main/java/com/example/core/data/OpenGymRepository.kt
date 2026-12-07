@@ -37,7 +37,7 @@ import org.json.JSONObject
 class OpenGymRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : BarzinCoreDataSource {
     internal val firestoreDb: FirebaseFirestore get() = db
 
     init {
@@ -68,7 +68,7 @@ class OpenGymRepository(
             throw error
         }
 
-    fun observeUserProfile(userId: String): Flow<UserProfile?> = flow {
+    override fun observeUserProfile(userId: String): Flow<UserProfile?> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Session mismatch" }
         val path = "users/$uid"
@@ -86,7 +86,7 @@ class OpenGymRepository(
         )
     }
 
-    suspend fun registerUserProfile(
+    override suspend fun registerUserProfile(
         displayName: String,
         role: UserRole,
         preferredLanguage: String,
@@ -204,7 +204,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun updatePreferredLanguage(userId: String, langCode: String): Result<Unit> {
+    override suspend fun updatePreferredLanguage(userId: String, langCode: String): Result<Unit> {
         val docPath = "users/$userId"
         return try {
             val uid = requireUserId()
@@ -223,7 +223,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun linkStudentToCoach(userId: String, coachCode: String): Result<String> {
+    override suspend fun linkStudentToCoach(userId: String, coachCode: String): Result<String> {
         val cleanCode = coachCode.trim().uppercase()
         val docPath = "users/$userId"
         return try {
@@ -252,7 +252,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun unlinkCoach(userId: String): Result<Unit> {
+    override suspend fun unlinkCoach(userId: String): Result<Unit> {
         val docPath = "users/$userId"
         return try {
             val uid = requireUserId()
@@ -275,7 +275,7 @@ class OpenGymRepository(
         }
     }
 
-    fun observeCoachStudents(coachUid: String): Flow<List<UserProfile>> = flow {
+    override fun observeCoachStudents(coachUid: String): Flow<List<UserProfile>> = flow {
         val uid = requireUserId()
         check(uid == coachUid) { "Cross-user query blocked" }
         val path = "users"
@@ -291,7 +291,7 @@ class OpenGymRepository(
         )
     }
 
-    fun observeRoutines(userId: String, isCoach: Boolean): Flow<List<WorkoutRoutine>> = flow {
+    override fun observeRoutines(userId: String, isCoach: Boolean): Flow<List<WorkoutRoutine>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Cross-user query blocked" }
         val path = "routines"
@@ -320,7 +320,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun saveRoutine(
+    override suspend fun saveRoutine(
         ownerId: String,
         coachId: String?,
         assignedByName: String?,
@@ -369,7 +369,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun deleteRoutine(routineId: String): Result<Unit> {
+    override suspend fun deleteRoutine(routineId: String): Result<Unit> {
         val docPath = "routines/$routineId"
         return try {
             requireUserId()
@@ -386,7 +386,7 @@ class OpenGymRepository(
         }
     }
 
-    fun observeWorkoutLogs(userId: String, isCoach: Boolean): Flow<List<WorkoutSessionLog>> = flow {
+    override fun observeWorkoutLogs(userId: String, isCoach: Boolean): Flow<List<WorkoutSessionLog>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Cross-user query blocked" }
         val path = "workout_logs"
@@ -415,7 +415,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun logWorkoutSession(
+    override suspend fun logWorkoutSession(
         userId: String,
         coachId: String?,
         routineId: String?,
@@ -462,7 +462,7 @@ class OpenGymRepository(
         }
     }
 
-    fun observeProgressMetrics(userId: String, isCoach: Boolean): Flow<List<ProgressMetric>> = flow {
+    override fun observeProgressMetrics(userId: String, isCoach: Boolean): Flow<List<ProgressMetric>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val path = "progress_metrics"
@@ -490,7 +490,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun addProgressMetric(
+    override suspend fun addProgressMetric(
         targetStudentUid: String,
         coachId: String?,
         weightKg: Double,
@@ -538,7 +538,7 @@ class OpenGymRepository(
         }
     }
 
-    fun observeGymSessions(userId: String, isCoach: Boolean): Flow<List<GymSession>> = flow {
+    override fun observeGymSessions(userId: String, isCoach: Boolean): Flow<List<GymSession>> = flow {
         val uid = requireUserId()
         check(uid == userId)
         val path = "gym_sessions"
@@ -557,7 +557,7 @@ class OpenGymRepository(
         )
     }
 
-    suspend fun createGymSession(
+    override suspend fun createGymSession(
         coachName: String,
         title: String,
         zone: String,
@@ -596,7 +596,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun toggleGymSessionEnrollment(
+    override suspend fun toggleGymSessionEnrollment(
         sessionId: String,
         currentEnrolledUids: List<String>,
         capacity: Long
@@ -629,7 +629,7 @@ class OpenGymRepository(
         }
     }
 
-    suspend fun updateGymSessionStatus(sessionId: String, status: GymSessionStatus): Result<Unit> {
+    override suspend fun updateGymSessionStatus(sessionId: String, status: GymSessionStatus): Result<Unit> {
         val docPath = "gym_sessions/$sessionId"
         return try {
             requireUserId()
@@ -650,7 +650,7 @@ class OpenGymRepository(
         }
     }
 
-    fun exportPortableJson(
+    override fun exportPortableJson(
         profile: UserProfile?,
         routines: List<WorkoutRoutine>,
         logs: List<WorkoutSessionLog>,
@@ -688,7 +688,7 @@ class OpenGymRepository(
         return root.toString(2)
     }
 
-    suspend fun importRoutinesFromJson(rawJson: String, ownerId: String): Result<Int> {
+    override suspend fun importRoutinesFromJson(rawJson: String, ownerId: String): Result<Int> {
         return try {
             requireUserId()
             val root = JSONObject(rawJson)
