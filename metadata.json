@@ -1,0 +1,6 @@
+{
+  "name": "Barzin",
+  "description": "Multilingual dark-mode gym, coach, and student training platform with real-time cloud sync, offline mode, workout builder, muscle tracking, and progress analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

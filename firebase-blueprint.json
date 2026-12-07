@@ -1,0 +1,313 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated OpenGym user profile with immutable RBAC role and optional coach link.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID" },
+        "displayName": { "type": "string", "description": "User display name (1..60 chars)" },
+        "role": { "type": "string", "enum": ["STUDENT", "COACH"], "description": "Immutable account role" },
+        "coachId": { "type": "string", "description": "Optional linked Coach UID for students" },
+        "coachName": { "type": "string", "description": "Optional linked Coach display name" },
+        "coachCode": { "type": "string", "description": "Optional unique Coach invite code" },
+        "specialty": { "type": "string", "description": "Optional Coach training specialty" },
+        "gymName": { "type": "string", "description": "Optional home gym facility name" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "fa", "ar", "de"], "description": "UI locale code" },
+        "heightCm": { "type": "number", "description": "Optional height in cm" },
+        "targetWeightKg": { "type": "number", "description": "Optional target weight in kg" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "role", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "CoachDirectoryEntry": {
+      "title": "CoachDirectoryEntry",
+      "description": "Non-PII lookup record allowing students to resolve a coach by invite code.",
+      "type": "object",
+      "properties": {
+        "coachId": { "type": "string", "description": "Coach Firebase Auth UID" },
+        "coachName": { "type": "string", "description": "Coach public display name" },
+        "specialty": { "type": "string", "description": "Coach specialty focus" },
+        "gymName": { "type": "string", "description": "Gym facility name" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["coachId", "coachName", "specialty", "gymName", "createdAt", "updatedAt"]
+    },
+    "WorkoutRoutine": {
+      "title": "WorkoutRoutine",
+      "description": "Personal or coach-assigned workout routine with bounded exercise list.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Athlete or template owner UID" },
+        "coachId": { "type": "string", "description": "Optional assigning coach UID" },
+        "assignedByName": { "type": "string", "description": "Optional assigning coach name" },
+        "title": { "type": "string", "description": "Routine title (1..80 chars)" },
+        "description": { "type": "string", "description": "Routine notes (0..300 chars)" },
+        "targetMuscles": { "type": "array", "description": "Target muscle group keys (max 10)" },
+        "difficulty": { "type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "ADVANCED"] },
+        "estimatedMinutes": { "type": "integer", "description": "Estimated session duration (1..300)" },
+        "exercises": { "type": "array", "description": "Ordered exercise map entries (max 30)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["ownerId", "title", "description", "targetMuscles", "difficulty", "estimatedMinutes", "exercises", "createdAt", "updatedAt"]
+    },
+    "WorkoutSessionLog": {
+      "title": "WorkoutSessionLog",
+      "description": "Completed workout session log supporting offline capture and cloud sync.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Athlete UID" },
+        "coachId": { "type": "string", "description": "Optional linked coach UID for trainer visibility" },
+        "routineId": { "type": "string", "description": "Optional source routine document ID" },
+        "routineTitle": { "type": "string", "description": "Workout title (1..80 chars)" },
+        "durationMinutes": { "type": "integer", "description": "Duration in minutes (0..600)" },
+        "totalVolumeKg": { "type": "number", "description": "Total lifted volume in kg (0..500000)" },
+        "totalSets": { "type": "integer", "description": "Completed sets count (0..200)" },
+        "caloriesBurned": { "type": "integer", "description": "Estimated kcal burned (0..5000)" },
+        "musclesTrained": { "type": "array", "description": "Muscles engaged (max 10)" },
+        "notes": { "type": "string", "description": "Session notes (0..300 chars)" },
+        "sets": { "type": "array", "description": "Logged set map entries (max 60)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "routineTitle", "durationMinutes", "totalVolumeKg", "totalSets", "caloriesBurned", "musclesTrained", "notes", "sets", "createdAt", "updatedAt"]
+    },
+    "ProgressMetric": {
+      "title": "ProgressMetric",
+      "description": "Body composition and strength 1RM progress metric logged by student or coach.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Student UID" },
+        "coachId": { "type": "string", "description": "Optional linked coach UID" },
+        "recordedBy": { "type": "string", "description": "Creator UID (student or linked coach)" },
+        "weightKg": { "type": "number", "description": "Body weight in kg (20..350)" },
+        "bodyFatPercent": { "type": "number", "description": "Optional body fat percentage (2..70)" },
+        "waistCm": { "type": "number", "description": "Optional waist circumference cm (30..250)" },
+        "chestCm": { "type": "number", "description": "Optional chest circumference cm (40..250)" },
+        "armCm": { "type": "number", "description": "Optional arm circumference cm (15..100)" },
+        "bench1RmKg": { "type": "number", "description": "Optional bench press 1RM kg (0..500)" },
+        "squat1RmKg": { "type": "number", "description": "Optional squat 1RM kg (0..600)" },
+        "deadlift1RmKg": { "type": "number", "description": "Optional deadlift 1RM kg (0..600)" },
+        "note": { "type": "string", "description": "Assessment note (0..200 chars)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "recordedBy", "weightKg", "note", "createdAt", "updatedAt"]
+    },
+    "GymSession": {
+      "title": "GymSession",
+      "description": "Gym facility class or group training session managed by an authenticated coach.",
+      "type": "object",
+      "properties": {
+        "coachId": { "type": "string", "description": "Coach UID" },
+        "coachName": { "type": "string", "description": "Coach display name" },
+        "title": { "type": "string", "description": "Class/session title (1..80 chars)" },
+        "zone": { "type": "string", "description": "Gym floor zone (1..60 chars)" },
+        "scheduleLabel": { "type": "string", "description": "Schedule label (1..60 chars)" },
+        "capacity": { "type": "integer", "description": "Max participants (1..50)" },
+        "memberUids": { "type": "array", "description": "Coach and roster student UIDs allowed to view/join (max 50)" },
+        "enrolledUids": { "type": "array", "description": "Enrolled student UIDs (max 50)" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "IN_PROGRESS", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["coachId", "coachName", "title", "zone", "scheduleLabel", "capacity", "memberUids", "enrolledUids", "status", "createdAt", "updatedAt"]
+    },
+    "UserPersonalizationProfile": {
+      "title": "UserPersonalizationProfile",
+      "description": "User training goals, body inputs, availability, equipment, dietary preferences, and weight-history context.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coachId": { "type": "string" },
+        "primaryGoal": { "type": "string", "enum": ["FAT_LOSS", "WEIGHT_GAIN", "MUSCLE_GAIN", "WEIGHT_MAINTENANCE", "STRENGTH", "MOBILITY", "GENERAL_FITNESS"] },
+        "ageYears": { "type": "integer" },
+        "sexForBmr": { "type": "string", "enum": ["UNSPECIFIED", "MALE", "FEMALE"] },
+        "heightCm": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "targetWeightKg": { "type": "number" },
+        "activityLevel": { "type": "string", "enum": ["SEDENTARY", "LIGHT", "MODERATE", "ACTIVE", "VERY_ACTIVE"] },
+        "trainingExperience": { "type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "ADVANCED"] },
+        "availableEquipment": { "type": "array" },
+        "preferredDays": { "type": "array" },
+        "dietaryPreferences": { "type": "array" },
+        "allergies": { "type": "array" },
+        "movementLimitations": { "type": "array" },
+        "weightHistoryPattern": { "type": "string", "enum": ["NONE", "STEADY", "YO_YO_CYCLING"] },
+        "weightHistoryNotes": { "type": "string" },
+        "schemaVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "primaryGoal", "sexForBmr", "activityLevel", "trainingExperience", "availableEquipment", "preferredDays", "dietaryPreferences", "allergies", "movementLimitations", "weightHistoryPattern", "weightHistoryNotes", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "AssessmentRecord": {
+      "title": "AssessmentRecord",
+      "description": "Static or dynamic physical assessment measurement supporting skipped, incomplete, and unscored entries.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coachId": { "type": "string" },
+        "recordedBy": { "type": "string" },
+        "protocolId": { "type": "string" },
+        "category": { "type": "string", "enum": ["STATIC", "DYNAMIC"] },
+        "status": { "type": "string", "enum": ["COMPLETED", "SKIPPED", "INCOMPLETE", "UNSCORED"] },
+        "primaryValue": { "type": "number" },
+        "unit": { "type": "string" },
+        "secondaryValue": { "type": "number" },
+        "secondaryUnit": { "type": "string" },
+        "skipOrStopReason": { "type": "string" },
+        "computedScoreLabel": { "type": "string" },
+        "appliedRuleId": { "type": "string" },
+        "notes": { "type": "string" },
+        "schemaVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "recordedBy", "protocolId", "category", "status", "unit", "skipOrStopReason", "notes", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "WeeklyTrainingPlan": {
+      "title": "WeeklyTrainingPlan",
+      "description": "Generated 7-day training plan with exercise substitutions, completion tracking, and rule explanations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coachId": { "type": "string" },
+        "title": { "type": "string" },
+        "goal": { "type": "string" },
+        "experience": { "type": "string" },
+        "days": { "type": "array" },
+        "explanations": { "type": "array" },
+        "appliedRuleIds": { "type": "array" },
+        "schemaVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "goal", "experience", "days", "explanations", "appliedRuleIds", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "UserNutritionConfig": {
+      "title": "UserNutritionConfig",
+      "description": "Calorie target configuration, manual maintenance override, and selectable eating pattern parameters.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coachId": { "type": "string" },
+        "adjustmentMode": { "type": "string", "enum": ["MAINTENANCE", "DEFICIT_ABSOLUTE_KCAL", "DEFICIT_PERCENT", "SURPLUS_ABSOLUTE_KCAL", "SURPLUS_PERCENT"] },
+        "adjustmentValue": { "type": "number" },
+        "manualMaintenanceKcalOverride": { "type": "number" },
+        "eatingPattern": { "type": "string", "enum": ["NONE", "MEDITERRANEAN", "INTERMITTENT_FASTING", "KETOGENIC", "ATKINS_STYLE", "CARB_CYCLING"] },
+        "fastingWindowStartHour": { "type": "integer" },
+        "fastingWindowEndHour": { "type": "integer" },
+        "ketoMaxCarbsG": { "type": "integer" },
+        "atkinsPhaseNetCarbCapG": { "type": "integer" },
+        "carbCycleHighCarbsG": { "type": "integer" },
+        "carbCycleLowCarbsG": { "type": "integer" },
+        "alignCarbCycleWithTrainingDays": { "type": "boolean" },
+        "proteinPerKgTarget": { "type": "number" },
+        "schemaVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "adjustmentMode", "adjustmentValue", "eatingPattern", "fastingWindowStartHour", "fastingWindowEndHour", "ketoMaxCarbsG", "atkinsPhaseNetCarbCapG", "carbCycleHighCarbsG", "carbCycleLowCarbsG", "alignCarbCycleWithTrainingDays", "proteinPerKgTarget", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "MealLogEntry": {
+      "title": "MealLogEntry",
+      "description": "Logged food or recipe meal entry with portion scaling, source attribution, and nullable micronutrient map.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coachId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "mealSlot": { "type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER", "SNACK"] },
+        "itemType": { "type": "string", "enum": ["FOOD", "RECIPE"] },
+        "refId": { "type": "string" },
+        "itemNameEn": { "type": "string" },
+        "itemNameFa": { "type": "string" },
+        "quantityGrams": { "type": "number" },
+        "servingsCount": { "type": "number" },
+        "measureLabel": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["DATABASE_USDA", "DATABASE_IRANIAN_FCT", "USER_ESTIMATE", "DEV_FIXTURE"] },
+        "sourceCitation": { "type": "string" },
+        "nutrients": { "type": "object" },
+        "unknownFieldCount": { "type": "integer" },
+        "schemaVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dateKey", "mealSlot", "itemType", "refId", "itemNameEn", "itemNameFa", "quantityGrams", "servingsCount", "measureLabel", "sourceType", "sourceCitation", "nutrients", "unknownFieldCount", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "CustomFoodRecord": {
+      "title": "CustomFoodRecord",
+      "description": "User-entered custom food item explicitly marked with nutrition source estimate.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coachId": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameFa": { "type": "string" },
+        "category": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["USER_ESTIMATE", "DATABASE_USDA", "DATABASE_IRANIAN_FCT", "DEV_FIXTURE"] },
+        "sourceCitation": { "type": "string" },
+        "servingGrams": { "type": "number" },
+        "nutrientsPer100g": { "type": "object" },
+        "schemaVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "nameEn", "nameFa", "category", "sourceType", "sourceCitation", "servingGrams", "nutrientsPer100g", "schemaVersion", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles for students and coaches."
+    },
+    "/coach_directory/{coachCode}": {
+      "schema": { "$ref": "#/entities/CoachDirectoryEntry" },
+      "description": "Non-PII directory mapping coach invite codes to coach profiles."
+    },
+    "/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/WorkoutRoutine" },
+      "description": "Personal and coach-assigned workout routines."
+    },
+    "/workout_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkoutSessionLog" },
+      "description": "Completed workout session logs."
+    },
+    "/progress_metrics/{metricId}": {
+      "schema": { "$ref": "#/entities/ProgressMetric" },
+      "description": "Student body composition and strength progress records."
+    },
+    "/gym_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/GymSession" },
+      "description": "Gym facility sessions and classes created by coaches."
+    },
+    "/user_personalization/{userId}": {
+      "schema": { "$ref": "#/entities/UserPersonalizationProfile" },
+      "description": "Personalized fitness goals, constraints, and availability."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AssessmentRecord" },
+      "description": "Static and dynamic assessment results over time."
+    },
+    "/weekly_plans/{planId}": {
+      "schema": { "$ref": "#/entities/WeeklyTrainingPlan" },
+      "description": "Personalized 7-day workout schedule and session completion state."
+    },
+    "/nutrition_configs/{userId}": {
+      "schema": { "$ref": "#/entities/UserNutritionConfig" },
+      "description": "Calorie adjustment and eating pattern configuration."
+    },
+    "/meal_logs/{mealId}": {
+      "schema": { "$ref": "#/entities/MealLogEntry" },
+      "description": "Daily logged food and recipe meal entries."
+    },
+    "/custom_foods/{foodId}": {
+      "schema": { "$ref": "#/entities/CustomFoodRecord" },
+      "description": "User-created custom food records."
+    }
+  }
+}

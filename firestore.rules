@@ -1,0 +1,785 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+         request.auth.token.email == 'melika.bahmanabadi99@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isCoachUser() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'COACH';
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // 3. Entity Validation Helpers (Anti-Update-Gap)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'role', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly([
+               'userId', 'displayName', 'role', 'coachId', 'coachName', 'coachCode',
+               'specialty', 'gymName', 'preferredLanguage', 'heightCm', 'targetWeightKg',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.role in ['STUDENT', 'COACH'] &&
+             data.preferredLanguage in ['en', 'fa', 'ar', 'de'] &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             (!('coachName' in data) || (data.coachName is string && data.coachName.size() <= 60)) &&
+             (!('coachCode' in data) || isValidId(data.coachCode)) &&
+             (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 80)) &&
+             (!('gymName' in data) || (data.gymName is string && data.gymName.size() <= 60)) &&
+             (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 50 && data.heightCm <= 260)) &&
+             (!('targetWeightKg' in data) || (data.targetWeightKg is number && data.targetWeightKg >= 20 && data.targetWeightKg <= 350)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCoachDirectory(data) {
+      return data.keys().hasAll(['coachId', 'coachName', 'specialty', 'gymName', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['coachId', 'coachName', 'specialty', 'gymName', 'createdAt', 'updatedAt']) &&
+             isValidId(data.coachId) &&
+             data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 60 &&
+             data.specialty is string && data.specialty.size() <= 80 &&
+             data.gymName is string && data.gymName.size() <= 60 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoutine(data) {
+      return data.keys().hasAll([
+               'ownerId', 'title', 'description', 'targetMuscles', 'difficulty',
+               'estimatedMinutes', 'exercises', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'ownerId', 'coachId', 'assignedByName', 'title', 'description',
+               'targetMuscles', 'difficulty', 'estimatedMinutes', 'exercises',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.ownerId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             (!('assignedByName' in data) || (data.assignedByName is string && data.assignedByName.size() <= 60)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.description is string && data.description.size() <= 300 &&
+             data.targetMuscles is list && data.targetMuscles.size() <= 10 &&
+             (data.targetMuscles.size() == 0 || data.targetMuscles[0] is string) &&
+             data.difficulty in ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] &&
+             data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 300 &&
+             data.exercises is list && data.exercises.size() <= 30 &&
+             (data.exercises.size() == 0 || data.exercises[0] is map) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkoutLog(data) {
+      return data.keys().hasAll([
+               'userId', 'routineTitle', 'durationMinutes', 'totalVolumeKg',
+               'totalSets', 'caloriesBurned', 'musclesTrained', 'notes', 'sets',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'coachId', 'routineId', 'routineTitle', 'durationMinutes',
+               'totalVolumeKg', 'totalSets', 'caloriesBurned', 'musclesTrained',
+               'notes', 'sets', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             (!('routineId' in data) || isValidId(data.routineId)) &&
+             data.routineTitle is string && data.routineTitle.size() >= 1 && data.routineTitle.size() <= 80 &&
+             data.durationMinutes is int && data.durationMinutes >= 0 && data.durationMinutes <= 600 &&
+             data.totalVolumeKg is number && data.totalVolumeKg >= 0 && data.totalVolumeKg <= 500000 &&
+             data.totalSets is int && data.totalSets >= 0 && data.totalSets <= 200 &&
+             data.caloriesBurned is int && data.caloriesBurned >= 0 && data.caloriesBurned <= 5000 &&
+             data.musclesTrained is list && data.musclesTrained.size() <= 10 &&
+             (data.musclesTrained.size() == 0 || data.musclesTrained[0] is string) &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.sets is list && data.sets.size() <= 60 &&
+             (data.sets.size() == 0 || data.sets[0] is map) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProgressMetric(data) {
+      return data.keys().hasAll(['userId', 'recordedBy', 'weightKg', 'note', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly([
+               'userId', 'coachId', 'recordedBy', 'weightKg', 'bodyFatPercent',
+               'waistCm', 'chestCm', 'armCm', 'bench1RmKg', 'squat1RmKg',
+               'deadlift1RmKg', 'note', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             isValidId(data.recordedBy) &&
+             data.weightKg is number && data.weightKg >= 20 && data.weightKg <= 350 &&
+             (!('bodyFatPercent' in data) || (data.bodyFatPercent is number && data.bodyFatPercent >= 2 && data.bodyFatPercent <= 70)) &&
+             (!('waistCm' in data) || (data.waistCm is number && data.waistCm >= 30 && data.waistCm <= 250)) &&
+             (!('chestCm' in data) || (data.chestCm is number && data.chestCm >= 40 && data.chestCm <= 250)) &&
+             (!('armCm' in data) || (data.armCm is number && data.armCm >= 15 && data.armCm <= 100)) &&
+             (!('bench1RmKg' in data) || (data.bench1RmKg is number && data.bench1RmKg >= 0 && data.bench1RmKg <= 500)) &&
+             (!('squat1RmKg' in data) || (data.squat1RmKg is number && data.squat1RmKg >= 0 && data.squat1RmKg <= 600)) &&
+             (!('deadlift1RmKg' in data) || (data.deadlift1RmKg is number && data.deadlift1RmKg >= 0 && data.deadlift1RmKg <= 600)) &&
+             data.note is string && data.note.size() <= 200 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGymSession(data) {
+      return data.keys().hasAll([
+               'coachId', 'coachName', 'title', 'zone', 'scheduleLabel',
+               'capacity', 'memberUids', 'enrolledUids', 'status',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coachId', 'coachName', 'title', 'zone', 'scheduleLabel',
+               'capacity', 'memberUids', 'enrolledUids', 'status',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.coachId) &&
+             data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 60 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.zone is string && data.zone.size() >= 1 && data.zone.size() <= 60 &&
+             data.scheduleLabel is string && data.scheduleLabel.size() >= 1 && data.scheduleLabel.size() <= 60 &&
+             data.capacity is int && data.capacity >= 1 && data.capacity <= 50 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             data.enrolledUids is list && data.enrolledUids.size() <= 50 &&
+             (data.enrolledUids.size() == 0 || data.enrolledUids[0] is string) &&
+      data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED'] &&
+      isValidTimestamp(data.createdAt) &&
+      isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPersonalizationProfile(data) {
+      return data.keys().hasAll([
+               'userId', 'primaryGoal', 'sexForBmr', 'activityLevel',
+               'trainingExperience', 'availableEquipment', 'preferredDays',
+               'dietaryPreferences', 'allergies', 'movementLimitations',
+               'weightHistoryPattern', 'weightHistoryNotes', 'schemaVersion',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'coachId', 'primaryGoal', 'ageYears', 'sexForBmr',
+               'heightCm', 'weightKg', 'targetWeightKg', 'activityLevel',
+               'trainingExperience', 'availableEquipment', 'preferredDays',
+               'dietaryPreferences', 'allergies', 'movementLimitations',
+               'weightHistoryPattern', 'weightHistoryNotes', 'schemaVersion',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             data.primaryGoal in ['FAT_LOSS', 'WEIGHT_GAIN', 'MUSCLE_GAIN', 'WEIGHT_MAINTENANCE', 'STRENGTH', 'MOBILITY', 'GENERAL_FITNESS'] &&
+             (!('ageYears' in data) || (data.ageYears is int && data.ageYears >= 13 && data.ageYears <= 110)) &&
+             data.sexForBmr in ['UNSPECIFIED', 'MALE', 'FEMALE'] &&
+             (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 80 && data.heightCm <= 250)) &&
+             (!('weightKg' in data) || (data.weightKg is number && data.weightKg >= 25 && data.weightKg <= 350)) &&
+             (!('targetWeightKg' in data) || (data.targetWeightKg is number && data.targetWeightKg >= 25 && data.targetWeightKg <= 350)) &&
+             data.activityLevel in ['SEDENTARY', 'LIGHT', 'MODERATE', 'ACTIVE', 'VERY_ACTIVE'] &&
+             data.trainingExperience in ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] &&
+             data.availableEquipment is list && data.availableEquipment.size() <= 10 &&
+             (data.availableEquipment.size() == 0 || data.availableEquipment[0] is string) &&
+             data.preferredDays is list && data.preferredDays.size() <= 7 &&
+             (data.preferredDays.size() == 0 || data.preferredDays[0] is string) &&
+             data.dietaryPreferences is list && data.dietaryPreferences.size() <= 10 &&
+             (data.dietaryPreferences.size() == 0 || data.dietaryPreferences[0] is string) &&
+             data.allergies is list && data.allergies.size() <= 15 &&
+             (data.allergies.size() == 0 || data.allergies[0] is string) &&
+             data.movementLimitations is list && data.movementLimitations.size() <= 15 &&
+             (data.movementLimitations.size() == 0 || data.movementLimitations[0] is string) &&
+             data.weightHistoryPattern in ['NONE', 'STEADY', 'YO_YO_CYCLING'] &&
+             data.weightHistoryNotes is string && data.weightHistoryNotes.size() <= 300 &&
+             data.schemaVersion is int && data.schemaVersion >= 1 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAssessmentRecord(data) {
+      return data.keys().hasAll([
+               'userId', 'recordedBy', 'protocolId', 'category', 'status',
+               'unit', 'skipOrStopReason', 'notes', 'schemaVersion',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'coachId', 'recordedBy', 'protocolId', 'category', 'status',
+               'primaryValue', 'unit', 'secondaryValue', 'secondaryUnit',
+               'skipOrStopReason', 'computedScoreLabel', 'appliedRuleId',
+               'notes', 'schemaVersion', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             isValidId(data.recordedBy) &&
+             data.protocolId is string && data.protocolId.size() >= 1 && data.protocolId.size() <= 80 &&
+             data.category in ['STATIC', 'DYNAMIC'] &&
+             data.status in ['COMPLETED', 'SKIPPED', 'INCOMPLETE', 'UNSCORED'] &&
+             (!('primaryValue' in data) || (data.primaryValue is number && data.primaryValue >= 0 && data.primaryValue <= 5000)) &&
+             data.unit is string && data.unit.size() <= 20 &&
+             (!('secondaryValue' in data) || (data.secondaryValue is number && data.secondaryValue >= 0 && data.secondaryValue <= 5000)) &&
+             (!('secondaryUnit' in data) || (data.secondaryUnit is string && data.secondaryUnit.size() <= 20)) &&
+             data.skipOrStopReason is string && data.skipOrStopReason.size() <= 200 &&
+             (!('computedScoreLabel' in data) || (data.computedScoreLabel is string && data.computedScoreLabel.size() <= 40)) &&
+             (!('appliedRuleId' in data) || (data.appliedRuleId is string && data.appliedRuleId.size() <= 80)) &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.schemaVersion is int && data.schemaVersion >= 1 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWeeklyTrainingPlan(data) {
+      return data.keys().hasAll([
+               'userId', 'title', 'goal', 'experience', 'days',
+               'explanations', 'appliedRuleIds', 'schemaVersion',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'coachId', 'title', 'goal', 'experience', 'days',
+               'explanations', 'appliedRuleIds', 'schemaVersion',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.goal in ['FAT_LOSS', 'WEIGHT_GAIN', 'MUSCLE_GAIN', 'WEIGHT_MAINTENANCE', 'STRENGTH', 'MOBILITY', 'GENERAL_FITNESS'] &&
+             data.experience in ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] &&
+             data.days is list && data.days.size() <= 7 &&
+             (data.days.size() == 0 || data.days[0] is map) &&
+             data.explanations is list && data.explanations.size() <= 20 &&
+             (data.explanations.size() == 0 || data.explanations[0] is string) &&
+             data.appliedRuleIds is list && data.appliedRuleIds.size() <= 20 &&
+             (data.appliedRuleIds.size() == 0 || data.appliedRuleIds[0] is string) &&
+             data.schemaVersion is int && data.schemaVersion >= 1 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNutritionConfig(data) {
+      return data.keys().hasAll([
+               'userId', 'adjustmentMode', 'adjustmentValue', 'eatingPattern',
+               'fastingWindowStartHour', 'fastingWindowEndHour',
+               'ketoMaxCarbsG', 'atkinsPhaseNetCarbCapG',
+               'carbCycleHighCarbsG', 'carbCycleLowCarbsG',
+               'alignCarbCycleWithTrainingDays', 'proteinPerKgTarget',
+               'schemaVersion', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'coachId', 'adjustmentMode', 'adjustmentValue',
+               'manualMaintenanceKcalOverride', 'eatingPattern',
+               'fastingWindowStartHour', 'fastingWindowEndHour',
+               'ketoMaxCarbsG', 'atkinsPhaseNetCarbCapG',
+               'carbCycleHighCarbsG', 'carbCycleLowCarbsG',
+               'alignCarbCycleWithTrainingDays', 'proteinPerKgTarget',
+               'schemaVersion', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             data.adjustmentMode in ['MAINTENANCE', 'DEFICIT_ABSOLUTE_KCAL', 'DEFICIT_PERCENT', 'SURPLUS_ABSOLUTE_KCAL', 'SURPLUS_PERCENT'] &&
+             data.adjustmentValue is number && data.adjustmentValue >= 0 && data.adjustmentValue <= 3000 &&
+             (!('manualMaintenanceKcalOverride' in data) || (data.manualMaintenanceKcalOverride is number && data.manualMaintenanceKcalOverride >= 500 && data.manualMaintenanceKcalOverride <= 10000)) &&
+             data.eatingPattern in ['NONE', 'MEDITERRANEAN', 'INTERMITTENT_FASTING', 'KETOGENIC', 'ATKINS_STYLE', 'CARB_CYCLING'] &&
+             data.fastingWindowStartHour is int && data.fastingWindowStartHour >= 0 && data.fastingWindowStartHour <= 23 &&
+             data.fastingWindowEndHour is int && data.fastingWindowEndHour >= 0 && data.fastingWindowEndHour <= 23 &&
+             data.ketoMaxCarbsG is int && data.ketoMaxCarbsG >= 5 && data.ketoMaxCarbsG <= 150 &&
+             data.atkinsPhaseNetCarbCapG is int && data.atkinsPhaseNetCarbCapG >= 5 && data.atkinsPhaseNetCarbCapG <= 200 &&
+             data.carbCycleHighCarbsG is int && data.carbCycleHighCarbsG >= 30 && data.carbCycleHighCarbsG <= 800 &&
+             data.carbCycleLowCarbsG is int && data.carbCycleLowCarbsG >= 10 && data.carbCycleLowCarbsG <= 500 &&
+             data.alignCarbCycleWithTrainingDays is bool &&
+             data.proteinPerKgTarget is number && data.proteinPerKgTarget >= 0.5 && data.proteinPerKgTarget <= 4.0 &&
+             data.schemaVersion is int && data.schemaVersion >= 1 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMealLogEntry(data) {
+      return data.keys().hasAll([
+               'userId', 'dateKey', 'mealSlot', 'itemType', 'refId',
+               'itemNameEn', 'itemNameFa', 'quantityGrams', 'servingsCount',
+               'measureLabel', 'sourceType', 'sourceCitation', 'nutrients',
+               'unknownFieldCount', 'schemaVersion', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'coachId', 'dateKey', 'mealSlot', 'itemType', 'refId',
+               'itemNameEn', 'itemNameFa', 'quantityGrams', 'servingsCount',
+               'measureLabel', 'sourceType', 'sourceCitation', 'nutrients',
+               'unknownFieldCount', 'schemaVersion', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             data.dateKey is string && data.dateKey.size() == 10 &&
+             data.mealSlot in ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] &&
+             data.itemType in ['FOOD', 'RECIPE'] &&
+             data.refId is string && data.refId.size() >= 1 && data.refId.size() <= 120 &&
+             data.itemNameEn is string && data.itemNameEn.size() >= 1 && data.itemNameEn.size() <= 120 &&
+             data.itemNameFa is string && data.itemNameFa.size() <= 120 &&
+             data.quantityGrams is number && data.quantityGrams >= 0 && data.quantityGrams <= 10000 &&
+             data.servingsCount is number && data.servingsCount >= 0.1 && data.servingsCount <= 50 &&
+             data.measureLabel is string && data.measureLabel.size() >= 1 && data.measureLabel.size() <= 80 &&
+             data.sourceType in ['DATABASE_USDA', 'DATABASE_IRANIAN_FCT', 'USER_ESTIMATE', 'DEV_FIXTURE'] &&
+             data.sourceCitation is string && data.sourceCitation.size() <= 160 &&
+             data.nutrients is map &&
+             data.unknownFieldCount is int && data.unknownFieldCount >= 0 && data.unknownFieldCount <= 30 &&
+             data.schemaVersion is int && data.schemaVersion >= 1 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomFoodRecord(data) {
+      return data.keys().hasAll([
+               'userId', 'nameEn', 'nameFa', 'category', 'sourceType',
+               'sourceCitation', 'servingGrams', 'nutrientsPer100g',
+               'schemaVersion', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'coachId', 'nameEn', 'nameFa', 'category', 'sourceType',
+               'sourceCitation', 'servingGrams', 'nutrientsPer100g',
+               'schemaVersion', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             (!('coachId' in data) || isValidId(data.coachId)) &&
+             data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+             data.nameFa is string && data.nameFa.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.sourceType in ['USER_ESTIMATE', 'DATABASE_USDA', 'DATABASE_IRANIAN_FCT', 'DEV_FIXTURE'] &&
+             data.sourceCitation is string && data.sourceCitation.size() <= 160 &&
+             data.servingGrams is number && data.servingGrams >= 1 && data.servingGrams <= 5000 &&
+             data.nutrientsPer100g is map &&
+             data.schemaVersion is int && data.schemaVersion >= 1 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid;
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       (request.auth.uid == userId || isAdmin()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().role == existing().role &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'coachId', 'coachName', 'coachCode',
+                         'specialty', 'gymName', 'preferredLanguage',
+                         'heightCm', 'targetWeightKg', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /coach_directory/{coachCode} {
+      allow get: if isSignedIn() && isValidId(coachCode);
+      allow list: if isSignedIn() && resource.data.coachId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(coachCode) &&
+                       isValidCoachDirectory(incoming()) &&
+                       incoming().coachId == request.auth.uid &&
+                       isCoachUser();
+      allow update: if isSignedIn() &&
+                       isValidId(coachCode) &&
+                       isValidCoachDirectory(incoming()) &&
+                       ((existing().coachId == request.auth.uid && isCoachUser()) || isAdmin()) &&
+                       incoming().coachId == existing().coachId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachName', 'specialty', 'gymName', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(coachCode) && (existing().coachId == request.auth.uid || isAdmin());
+    }
+
+    match /routines/{routineId} {
+      allow get: if isSignedIn() && isValidId(routineId) && (
+        existing().ownerId == request.auth.uid ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(routineId) &&
+                       isValidRoutine(incoming()) &&
+                       (
+                         incoming().ownerId == request.auth.uid ||
+                         (incoming().coachId == request.auth.uid && isCoachUser())
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(routineId) &&
+                       isValidRoutine(incoming()) &&
+                       (
+                         existing().ownerId == request.auth.uid ||
+                         (existing().coachId == request.auth.uid && isCoachUser()) ||
+                         isAdmin()
+                       ) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'assignedByName', 'title', 'description',
+                         'targetMuscles', 'difficulty', 'estimatedMinutes',
+                         'exercises', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(routineId) && (
+        existing().ownerId == request.auth.uid ||
+        (existing().coachId == request.auth.uid && isCoachUser()) ||
+        isAdmin()
+      );
+    }
+
+    match /workout_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (
+        existing().userId == request.auth.uid ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isValidWorkoutLog(incoming()) &&
+                       incoming().userId == request.auth.uid;
+      allow update: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isValidWorkoutLog(incoming()) &&
+                       (existing().userId == request.auth.uid || isAdmin()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'routineId', 'routineTitle', 'durationMinutes',
+                         'totalVolumeKg', 'totalSets', 'caloriesBurned',
+                         'musclesTrained', 'notes', 'sets', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /progress_metrics/{metricId} {
+      allow get: if isSignedIn() && isValidId(metricId) && (
+        existing().userId == request.auth.uid ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(metricId) &&
+                       isValidProgressMetric(incoming()) &&
+                       incoming().recordedBy == request.auth.uid &&
+                       (
+                         incoming().userId == request.auth.uid ||
+                         (incoming().coachId == request.auth.uid && isCoachUser())
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(metricId) &&
+                       isValidProgressMetric(incoming()) &&
+                       (
+                         existing().userId == request.auth.uid ||
+                         (existing().coachId == request.auth.uid && isCoachUser()) ||
+                         isAdmin()
+                       ) &&
+                       incoming().userId == existing().userId &&
+                       incoming().recordedBy == existing().recordedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'weightKg', 'bodyFatPercent', 'waistCm',
+                         'chestCm', 'armCm', 'bench1RmKg', 'squat1RmKg',
+                         'deadlift1RmKg', 'note', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(metricId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /gym_sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && (
+        existing().coachId == request.auth.uid ||
+        request.auth.uid in existing().memberUids ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.coachId == request.auth.uid ||
+        request.auth.uid in resource.data.memberUids
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       isValidGymSession(incoming()) &&
+                       incoming().coachId == request.auth.uid &&
+                       incoming().status in ['SCHEDULED', 'IN_PROGRESS'] &&
+                       isCoachUser();
+      allow update: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       isValidGymSession(incoming()) &&
+                       incoming().coachId == existing().coachId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         // Action: Coach manages session (blocked once COMPLETED)
+                         (
+                           existing().coachId == request.auth.uid &&
+                           existing().status != 'COMPLETED' &&
+                           isCoachUser() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'coachName', 'title', 'zone', 'scheduleLabel',
+                             'capacity', 'memberUids', 'enrolledUids',
+                             'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action: Member student enrolls or leaves a SCHEDULED session
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           existing().status == 'SCHEDULED' &&
+                           incoming().enrolledUids.size() <= existing().capacity &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'enrolledUids', 'updatedAt'
+                           ])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(sessionId) && (
+        (existing().coachId == request.auth.uid && isCoachUser()) ||
+        isAdmin()
+      );
+    }
+
+    match /user_personalization/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidPersonalizationProfile(incoming()) &&
+                       incoming().userId == userId &&
+                       (
+                         request.auth.uid == userId ||
+                         (incoming().coachId == request.auth.uid && isCoachUser())
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidPersonalizationProfile(incoming()) &&
+                       (
+                         request.auth.uid == userId ||
+                         (existing().coachId == request.auth.uid && isCoachUser()) ||
+                         isAdmin()
+                       ) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'primaryGoal', 'ageYears', 'sexForBmr',
+                         'heightCm', 'weightKg', 'targetWeightKg', 'activityLevel',
+                         'trainingExperience', 'availableEquipment', 'preferredDays',
+                         'dietaryPreferences', 'allergies', 'movementLimitations',
+                         'weightHistoryPattern', 'weightHistoryNotes', 'schemaVersion',
+                         'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /assessments/{assessmentId} {
+      allow get: if isSignedIn() && isValidId(assessmentId) && (
+        existing().userId == request.auth.uid ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(assessmentId) &&
+                       isValidAssessmentRecord(incoming()) &&
+                       incoming().recordedBy == request.auth.uid &&
+                       (
+                         incoming().userId == request.auth.uid ||
+                         (incoming().coachId == request.auth.uid && isCoachUser())
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(assessmentId) &&
+                       isValidAssessmentRecord(incoming()) &&
+                       (
+                         existing().userId == request.auth.uid ||
+                         (existing().coachId == request.auth.uid && isCoachUser()) ||
+                         isAdmin()
+                       ) &&
+                       incoming().userId == existing().userId &&
+                       incoming().recordedBy == existing().recordedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'status', 'primaryValue', 'secondaryValue',
+                         'skipOrStopReason', 'computedScoreLabel', 'appliedRuleId',
+                         'notes', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(assessmentId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /weekly_plans/{planId} {
+      allow get: if isSignedIn() && isValidId(planId) && (
+        existing().userId == request.auth.uid ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(planId) &&
+                       isValidWeeklyTrainingPlan(incoming()) &&
+                       (
+                         incoming().userId == request.auth.uid ||
+                         (incoming().coachId == request.auth.uid && isCoachUser())
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(planId) &&
+                       isValidWeeklyTrainingPlan(incoming()) &&
+                       (
+                         existing().userId == request.auth.uid ||
+                         (existing().coachId == request.auth.uid && isCoachUser()) ||
+                         isAdmin()
+                       ) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'title', 'goal', 'experience', 'days',
+                         'explanations', 'appliedRuleIds', 'schemaVersion', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(planId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /nutrition_configs/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidNutritionConfig(incoming()) &&
+                       incoming().userId == userId &&
+                       (
+                         request.auth.uid == userId ||
+                         (incoming().coachId == request.auth.uid && isCoachUser())
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidNutritionConfig(incoming()) &&
+                       (
+                         request.auth.uid == userId ||
+                         (existing().coachId == request.auth.uid && isCoachUser()) ||
+                         isAdmin()
+                       ) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'adjustmentMode', 'adjustmentValue',
+                         'manualMaintenanceKcalOverride', 'eatingPattern',
+                         'fastingWindowStartHour', 'fastingWindowEndHour',
+                         'ketoMaxCarbsG', 'atkinsPhaseNetCarbCapG',
+                         'carbCycleHighCarbsG', 'carbCycleLowCarbsG',
+                         'alignCarbCycleWithTrainingDays', 'proteinPerKgTarget',
+                         'schemaVersion', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /meal_logs/{mealId} {
+      allow get: if isSignedIn() && isValidId(mealId) && (
+        existing().userId == request.auth.uid ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(mealId) &&
+                       isValidMealLogEntry(incoming()) &&
+                       incoming().userId == request.auth.uid;
+      allow update: if isSignedIn() &&
+                       isValidId(mealId) &&
+                       isValidMealLogEntry(incoming()) &&
+                       (existing().userId == request.auth.uid || isAdmin()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'mealSlot', 'quantityGrams', 'servingsCount',
+                         'measureLabel', 'nutrients', 'unknownFieldCount', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(mealId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /custom_foods/{foodId} {
+      allow get: if isSignedIn() && isValidId(foodId) && (
+        existing().userId == request.auth.uid ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(foodId) &&
+                       isValidCustomFoodRecord(incoming()) &&
+                       incoming().userId == request.auth.uid;
+      allow update: if isSignedIn() &&
+                       isValidId(foodId) &&
+                       isValidCustomFoodRecord(incoming()) &&
+                       (existing().userId == request.auth.uid || isAdmin()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'coachId', 'nameEn', 'nameFa', 'category', 'sourceType',
+                         'sourceCitation', 'servingGrams', 'nutrientsPer100g', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(foodId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+  }
+}
